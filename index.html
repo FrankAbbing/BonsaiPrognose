@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="Bonsai Prognose - Frank Abbing">
 <style>
   *{box-sizing:border-box}
-  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#0f2417;color:#e8f5e9;padding:16px;padding-bottom:40px}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#0f2417;color:#e8f5e9;padding:16px;padding-bottom:40px;max-width:480px;margin:0 auto}
   h1{font-size:24px;margin:4px 0 2px}
   .sub{opacity:.8;font-size:14px;margin-bottom:16px}
   .card{background:#1a3a28;border-radius:16px;padding:14px;margin-bottom:12px;border:1px solid #2d5a3d}
@@ -22,6 +22,7 @@
   button{background:#22c55e;color:#06210f;font-weight:700;cursor:pointer;width:100%}
   button.small{width:auto;padding:6px 12px;font-size:14px;background:#374151;color:white}
   button.danger{background:#ef4444;color:white}
+  button.view{background:#22c55e;color:#06210f}
   .row{display:flex;gap:8px}
   .row>*{flex:1}
   .day{background:#0f2417;border-radius:12px;padding:10px;margin-top:10px;border:1px solid #2d5a3d}
@@ -34,22 +35,57 @@
   .warn b{color:#b45309}
   .muted{opacity:.75;font-size:13px}
   .loc-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
-  .loc-head h2{margin:0;font-size:19px}
+  .loc-head h2{margin:0;font-size:19px;flex:1}
   .paypal-btn{display:block;text-align:center;background:#0070BA;color:white !important;text-decoration:none;font-weight:800;font-size:17px;padding:13px;border-radius:12px;margin-top:10px}
   .paypal-btn span{font-style:italic}
   .footer{text-align:center;opacity:.6;font-size:12px;margin-top:20px;line-height:1.6}
   .version{display:inline-block;background:#2d5a3d;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700;margin-top:6px}
+  .filter-bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+  .filter-bar button{width:auto;padding:8px 12px;font-size:14px;background:#374151;color:white}
+  .filter-bar button.active{background:#22c55e;color:#06210f}
+  .type-badge{display:inline-block;background:#a855f7;color:white;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700;margin-top:4px}
+  .type-select{margin-top:8px}
+  .suggest-wrap{position:relative}
+  .suggest{position:absolute;top:100%;left:0;right:0;background:#0f2417;border:1px solid #2d5a3d;border-radius:12px;overflow:hidden;z-index:99;display:none}
+  .suggest button{display:block;width:100%;text-align:left;background:#0f2417;color:white;font-weight:400;border-bottom:1px solid #1a3a28;padding:12px;border-radius:0}
+  .suggest button:last-child{border-bottom:none}
+  .suggest button:hover,.suggest button:active{background:#1a3a28}
+  .suggest small{opacity:.7;display:block;font-size:12px}
+  .spot-actions{display:flex;gap:6px;margin-top:8px}
+  .spot-actions button{flex:1}
 </style>
 </head>
 <body>
 
 <h1>🌳 Bonsai Prognose</h1>
-<div class="sub">von Frank Abbing • 14 Tage • Frost • Hitze • Schädlinge • Hitzestau</div>
+<div class="sub">von Frank Abbing • 10 Tage • Frost • Hitze • Schädlinge • Hitzestau</div>
+
+<div class="card">
+  <b>Anzeige</b>
+  <div class="filter-bar" id="filterBar">
+    <button class="active" onclick="setFilter('alle',this)">Alle anzeigen</button>
+    <button onclick="setFilter('frost',this)">❄️ Nur Frost</button>
+    <button onclick="setFilter('hitze',this)">🔥 Nur Hitze</button>
+    <button onclick="setFilter('schaedling',this)">🐛 Nur Schädlinge</button>
+    <button onclick="setFilter('giessen',this)">💧 Nur Gießen</button>
+  </div>
+</div>
 
 <div class="card">
   <b>Neuer Standort</b>
   <input id="name" placeholder="Name z.B. Balkon / Garten">
-  <input id="city" placeholder="Ort z.B. Ahaus">
+  <div class="suggest-wrap">
+    <input id="city" placeholder="Ort tippen z.B. Aha... - Vorschläge anklicken" autocomplete="off" oninput="onCityInput()">
+    <div id="suggest" class="suggest"></div>
+  </div>
+  <label class="muted">Standort-Typ / Gewächshaus / Freiland:</label>
+  <select id="newType">
+    <option value="Freiland">🌳 Freiland</option>
+    <option value="Gewächshaus">🏠 Gewächshaus</option>
+    <option value="Balkon">🏢 Balkon / Terrasse</option>
+    <option value="Frühbeet">🌱 Frühbeet / Kalthaus</option>
+    <option value="Wintergarten">☀️ Wintergarten</option>
+  </select>
   <div class="row">
     <button onclick="addByCity()">Ort suchen + hinzufügen</button>
   </div>
@@ -78,30 +114,92 @@
 
 <script>
 let spots = JSON.parse(localStorage.getItem('bonsai_spots')||'[]');
-if(spots.length===0){ spots=[{name:'Ahaus', lat:52.081, lon:7.007}]; save(); }
+let currentFilter = 'alle';
+let pickedPlace = null;
+let suggestTimer = null;
+let openIndex = 0; // Nur dieser Ort ist aufgeklappt, alle anderen zu
+if(spots.length===0){ spots=[{name:'Ahaus', lat:52.081, lon:7.007, type:'Freiland'}]; save(); }
+spots = spots.map(s=>({...s, type:s.type||'Freiland'})); save();
 function save(){ localStorage.setItem('bonsai_spots', JSON.stringify(spots)); }
+function setFilter(f, btn){
+  currentFilter=f;
+  document.querySelectorAll('#filterBar button').forEach(b=>b.classList.remove('active'));
+  if(btn) btn.classList.add('active');
+  render();
+}
+function changeType(i, val){ spots[i].type=val; save(); render(); }
+function toggleSpot(i){
+  // Wenn schon offen, zuklappen. Sonst diesen öffnen und alle anderen schließen.
+  openIndex = (openIndex===i) ? -1 : i;
+  render();
+}
+
+// --- ORTS-VORSCHLÄGE BEIM TIPPEN ---
+async function onCityInput(){
+  const val=document.getElementById('city').value.trim();
+  const box=document.getElementById('suggest');
+  pickedPlace=null;
+  if(val.length<2){ box.style.display='none'; box.innerHTML=''; return; }
+  clearTimeout(suggestTimer);
+  suggestTimer=setTimeout(async()=>{
+    try{
+      const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(val)+'&count=6&language=de&format=json');
+      const j=await r.json();
+      if(!j.results||!j.results.length){ box.style.display='none'; return; }
+      box.innerHTML=j.results.map((g,idx)=>`<button type="button" onclick="pickPlace(${idx})">📍 ${g.name}<small>${[g.admin1,g.country].filter(Boolean).join(', ')} • ${g.latitude.toFixed(3)}, ${g.longitude.toFixed(3)}</small></button>`).join('');
+      box.style.display='block';
+      box._data=j.results;
+    }catch(e){ box.style.display='none'; }
+  }, 250);
+}
+function pickPlace(idx){
+  const box=document.getElementById('suggest');
+  const g=box._data[idx];
+  if(!g) return;
+  pickedPlace=g;
+  document.getElementById('city').value=g.name;
+  if(!document.getElementById('name').value.trim()) document.getElementById('name').value=g.name;
+  box.style.display='none'; box.innerHTML='';
+  const type=document.getElementById('newType').value;
+  const name=document.getElementById('name').value.trim()||g.name;
+  spots.push({name, lat:g.latitude, lon:g.longitude, type});
+  openIndex = spots.length-1; // Neuer Ort direkt aufklappen
+  save(); render();
+  document.getElementById('name').value=''; document.getElementById('city').value=''; pickedPlace=null;
+}
+document.addEventListener('click', e=>{
+  if(!e.target.closest('.suggest-wrap')){ const b=document.getElementById('suggest'); if(b) b.style.display='none'; }
+});
 async function addByCity(){
   const name=document.getElementById('name').value.trim();
   const city=document.getElementById('city').value.trim();
+  const type=document.getElementById('newType').value;
+  if(pickedPlace){
+    spots.push({name:name||pickedPlace.name, lat:pickedPlace.latitude, lon:pickedPlace.longitude, type});
+    openIndex=spots.length-1; save(); render();
+    document.getElementById('name').value=''; document.getElementById('city').value=''; pickedPlace=null;
+    return;
+  }
   if(!city) return alert('Bitte Ort eingeben');
   try{
     const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(city)+'&count=1&language=de&format=json');
     const j=await r.json();
     if(!j.results||!j.results.length) return alert('Ort nicht gefunden');
     const g=j.results[0];
-    spots.push({name:name||g.name, lat:g.latitude, lon:g.longitude});
-    save(); render();
+    spots.push({name:name||g.name, lat:g.latitude, lon:g.longitude, type});
+    openIndex=spots.length-1; save(); render();
     document.getElementById('name').value=''; document.getElementById('city').value='';
   }catch(e){ alert('Suche fehlgeschlagen - Internet prüfen'); }
 }
 function addByCoords(){
   const name=document.getElementById('name').value.trim()||'Mein Platz';
+  const type=document.getElementById('newType').value;
   const lat=parseFloat(document.getElementById('lat').value.replace(',','.'));
   const lon=parseFloat(document.getElementById('lon').value.replace(',','.'));
   if(isNaN(lat)||isNaN(lon)) return alert('Bitte gültige Koordinaten eingeben');
-  spots.push({name,lat,lon}); save(); render();
+  spots.push({name,lat,lon,type}); openIndex=spots.length-1; save(); render();
 }
-function removeSpot(i){ if(confirm('Standort löschen?')){ spots.splice(i,1); save(); render(); } }
+function removeSpot(i){ if(confirm('Standort löschen?')){ spots.splice(i,1); if(openIndex>=spots.length) openIndex=spots.length-1; save(); render(); } }
 function fmtDate(iso){
   const d=new Date(iso+'T12:00:00');
   return d.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'});
@@ -121,66 +219,109 @@ function wmoText(code){
 }
 function pestWarnings(min,max,rain){
   let out=[];
-  if(max>=20 && max<=28 && rain>1) out.push('🍄 <b>Mehltau-Risiko:</b> Blätter kontrollieren, befallene Blätter entfernen, nicht von oben gießen.');
-  if(max>=28 && rain<1) out.push('🕷️ <b>Spinnmilben-Risiko:</b> Bei Hitze + Trockenheit. Blätter abduschen, Unterseite prüfen.');
-  if(max>=15 && max<=25 && rain<5) out.push('🐛 <b>Blattläuse-Risiko:</b> Triebspitzen prüfen. Bei Befall abspülen.');
-  if(max>=22) out.push('⚪ <b>Schild-/Wollläuse:</b> Stämme + Blattachseln prüfen, klebrige Stellen beachten.');
-  if(min>=8 && min<=18 && rain>0.5) out.push('🐛 <b>Raupen / Dickmaulrüssler:</b> Fraßspuren an Blatträndern? Abends kontrollieren.');
+  if(max>=20 && max<=28 && rain>1) out.push({cat:'schaedling', text:'🍄 <b>Mehltau-Risiko:</b> Blätter kontrollieren, befallene Blätter entfernen, nicht von oben gießen.'});
+  if(max>=28 && rain<1) out.push({cat:'schaedling', text:'🕷️ <b>Spinnmilben-Risiko:</b> Bei Hitze + Trockenheit. Blätter abduschen, Unterseite prüfen.'});
+  if(max>=15 && max<=25 && rain<5) out.push({cat:'schaedling', text:'🐛 <b>Blattläuse-Risiko:</b> Triebspitzen prüfen. Bei Befall abspülen.'});
+  if(max>=22) out.push({cat:'schaedling', text:'⚪ <b>Schild-/Wollläuse:</b> Stämme + Blattachseln prüfen, klebrige Stellen beachten.'});
+  if(min>=8 && min<=18 && rain>0.5) out.push({cat:'schaedling', text:'🐛 <b>Raupen / Dickmaulrüssler:</b> Fraßspuren an Blatträndern? Abends kontrollieren.'});
   return out;
+}
+function typeIcon(t){
+  if(t==='Gewächshaus') return '🏠 Gewächshaus';
+  if(t==='Balkon') return '🏢 Balkon / Terrasse';
+  if(t==='Frühbeet') return '🌱 Frühbeet / Kalthaus';
+  if(t==='Wintergarten') return '☀️ Wintergarten';
+  return '🌳 Freiland';
+}
+function spotHeader(s,i){
+  const isOpen = (openIndex===i);
+  return `<div class="loc-head"><h2>📍 ${s.name}</h2></div>
+  <div><span class="type-badge">${typeIcon(s.type)}</span></div>
+  <select class="type-select" onchange="changeType(${i}, this.value)">
+    <option value="Freiland" ${s.type==='Freiland'?'selected':''}>🌳 Freiland</option>
+    <option value="Gewächshaus" ${s.type==='Gewächshaus'?'selected':''}>🏠 Gewächshaus</option>
+    <option value="Balkon" ${s.type==='Balkon'?'selected':''}>🏢 Balkon / Terrasse</option>
+    <option value="Frühbeet" ${s.type==='Frühbeet'?'selected':''}>🌱 Frühbeet / Kalthaus</option>
+    <option value="Wintergarten" ${s.type==='Wintergarten'?'selected':''}>☀️ Wintergarten</option>
+  </select>
+  <div class="spot-actions">
+    <button class="view" onclick="toggleSpot(${i})">${isOpen ? '▲ Zuklappen' : '👁️ Ansehen'}</button>
+    <button class="small danger" onclick="removeSpot(${i})">Löschen</button>
+  </div>`;
 }
 async function render(){
   const el=document.getElementById('list');
   if(spots.length===0){ el.innerHTML='<div class="card">Noch kein Standort. Oben einen hinzufügen.</div>'; return; }
-  el.innerHTML=spots.map((s,i)=>`<div class="card" id="spot-${i}"><div class="loc-head"><h2>📍 ${s.name}</h2><button class="small danger" onclick="removeSpot(${i})">Löschen</button></div><div class="muted">Lade Wetter...</div></div>`).join('');
-  for(let i=0;i<spots.length;i++){
-    const s=spots[i];
-    try{
-      const url=`https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,relative_humidity_2m_mean,weather_code&timezone=auto&forecast_days=14`;
-      const r=await fetch(url); const j=await r.json(); const d=j.daily;
-      let html='';
-      for(let k=0;k<d.time.length;k++){
-        const max=d.temperature_2m_max[k], min=d.temperature_2m_min[k];
-        const rain=d.precipitation_sum[k]; const code=d.weather_code[k];
-        let pills=`<span class="pill blue">🌡️ ${min.toFixed(1)}° / ${max.toFixed(1)}°</span><span class="pill green">💧 ${rain.toFixed(1)} mm</span>`;
-        let warns=[];
-        let frostInDays=-1;
-        for(let f=k; f<Math.min(d.time.length, k+4); f++){ if(d.temperature_2m_min[f]<=0){ frostInDays=f-k; break; } }
-        if(min<=0){
-          pills+=`<span class="pill red">❄️ FROST</span>`;
-          warns.push(`❄️ <b>FROST HEUTE:</b> Heute NICHT mehr gießen! Bonsai geschützt stellen, Wurzelschutz prüfen.`);
-        } else if(frostInDays===3){
-          pills+=`<span class="pill orange">❄️ Frost in 3 Tagen</span>`;
-          warns.push(`💧 <b>JETZT gießen:</b> In 3 Tagen kommt Frost (${d.temperature_2m_min[k+3].toFixed(1)}°). Heute gut durchdringend gießen, damit die Erde noch abtrocknen kann.`);
-        } else if(frostInDays===2){
-          pills+=`<span class="pill yellow">❄️ Frost in 2 Tagen</span>`;
-          warns.push(`⚠️ <b>Frost in 2 Tagen:</b> Nur noch leicht gießen wenn sehr trocken. Nicht mehr durchnässen.`);
-        } else if(frostInDays===1){
-          pills+=`<span class="pill yellow">❄️ Frost morgen</span>`;
-          warns.push(`⛔ <b>Frost morgen:</b> Heute NICHT mehr gießen. Nasse Erde + Frost = Wurzelschaden.`);
-        }
-        if(max>=30){
-          pills+=`<span class="pill red">🔥 HITZE ${max.toFixed(0)}°</span>`;
-          warns.push(`🔥 <b>HITZE:</b> 2x gießen - morgens + mittags/abends. Bei >30° ist auch mittags gießen OK.`);
-        } else if(max>=27){
-          pills+=`<span class="pill orange">🌡️ Warm</span>`;
-          warns.push(`🌡️ <b>Warm:</b> 1-2x prüfen, Erde darf nicht komplett austrocknen.`);
-        }
-        if(max>=28 && rain<2){
-          warns.push(`🏠 <b>HITZESTAU:</b> Früh morgens gut lüften, tagsüber schattieren. Tagsüber 2x gießen gegen Stauhitze.`);
-        }
-        warns = warns.concat(pestWarnings(min,max,rain));
-        let water='💧 Normal gießen, Fingerprobe';
-        if(min<=0) water='⛔ Nicht gießen (Frost)';
-        else if(frostInDays===3) water='💧 JETZT gut gießen (Frost-Vorbereitung)';
-        else if(frostInDays===1) water='⛔ Nicht gießen (Frost morgen)';
-        else if(max>=30) water='💧💧 2x gießen';
-        else if(rain>5) water='🌧️ Regen reicht, prüfen';
-        html+=`<div class="day"><b>${fmtDate(d.time[k])}</b> - ${wmoText(code)}<br>${pills}<div style="margin-top:6px"><b>${water}</b></div>${warns.map(w=>`<div class="warn">${w}</div>`).join('')}</div>`;
+  // Zuerst nur die Köpfe zeigen - alle zugeklappt bis auf den aktuellen
+  el.innerHTML=spots.map((s,i)=>`<div class="card" id="spot-${i}">${spotHeader(s,i)}${openIndex===i ? '<div class="muted" style="margin-top:10px">Lade Wetter...</div>' : ''}</div>`).join('');
+  // Nur den offenen Ort laden!
+  if(openIndex<0 || openIndex>=spots.length) return;
+  const i=openIndex;
+  const s=spots[i];
+  try{
+    const url=`https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,relative_humidity_2m_mean,weather_code&timezone=auto&forecast_days=10`;
+    const r=await fetch(url); const j=await r.json(); const d=j.daily;
+    let html='';
+    for(let k=0;k<d.time.length;k++){
+      const max=d.temperature_2m_max[k], min=d.temperature_2m_min[k];
+      const rain=d.precipitation_sum[k]; const code=d.weather_code[k];
+      let pills=`<span class="pill blue">🌡️ ${min.toFixed(1)}° / ${max.toFixed(1)}°</span><span class="pill green">💧 ${rain.toFixed(1)} mm</span>`;
+      let warns=[];
+      let frostInDays=-1;
+      for(let f=k; f<Math.min(d.time.length, k+4); f++){ if(d.temperature_2m_min[f]<=0){ frostInDays=f-k; break; } }
+      let isGreenhouse = (s.type==='Gewächshaus' || s.type==='Wintergarten');
+      let isBalcony = (s.type==='Balkon');
+      if(min<=0){
+        pills+=`<span class="pill red">❄️ FROST</span>`;
+        if(isGreenhouse) warns.push({cat:'frost', text:`❄️ <b>FROST, aber ${s.type}:</b> Im ${s.type} ca. 3-5° wärmer. Trotzdem prüfen, Heizung / Frostwächter an? Heute NICHT gießen.`});
+        else warns.push({cat:'frost', text:`❄️ <b>FROST HEUTE:</b> Heute NICHT mehr gießen! Bonsai geschützt stellen, Wurzelschutz prüfen.`});
+      } else if(frostInDays===3){
+        pills+=`<span class="pill orange">❄️ Frost in 3 Tagen</span>`;
+        warns.push({cat:'frost', text:`💧 <b>JETZT gießen:</b> In 3 Tagen kommt Frost (${d.temperature_2m_min[k+3].toFixed(1)}°). Heute gut durchdringend gießen, damit die Erde noch abtrocknen kann.`});
+      } else if(frostInDays===2){
+        pills+=`<span class="pill yellow">❄️ Frost in 2 Tagen</span>`;
+        warns.push({cat:'frost', text:`⚠️ <b>Frost in 2 Tagen:</b> Nur noch leicht gießen wenn sehr trocken. Nicht mehr durchnässen.`});
+      } else if(frostInDays===1){
+        pills+=`<span class="pill yellow">❄️ Frost morgen</span>`;
+        warns.push({cat:'frost', text:`⛔ <b>Frost morgen:</b> Heute NICHT mehr gießen. Nasse Erde + Frost = Wurzelschaden.`});
       }
-      document.getElementById(`spot-${i}`).innerHTML=`<div class="loc-head"><h2>📍 ${s.name}</h2><button class="small danger" onclick="removeSpot(${i})">Löschen</button></div><div class="muted">${s.lat.toFixed(3)}, ${s.lon.toFixed(3)} • 14 Tage</div>${html}`;
-    }catch(e){
-      document.getElementById(`spot-${i}`).innerHTML+=`<div class="warn">Wetter konnte nicht geladen werden.</div>`;
+      if(max>=30){
+        pills+=`<span class="pill red">🔥 HITZE ${max.toFixed(0)}°</span>`;
+        warns.push({cat:'hitze', text:`🔥 <b>HITZE:</b> 2x gießen - morgens + mittags/abends. Bei >30° ist auch mittags gießen OK.`});
+      } else if(max>=27){
+        pills+=`<span class="pill orange">🌡️ Warm</span>`;
+        warns.push({cat:'hitze', text:`🌡️ <b>Warm:</b> 1-2x prüfen, Erde darf nicht komplett austrocknen.`});
+      }
+      if(max>=28 && rain<2){
+        if(isGreenhouse) warns.push({cat:'hitze', text:`🏠 <b>HITZESTAU IM ${s.type.toUpperCase()}!</b> Früh morgens gut lüften, tagsüber schattieren + Tür / Fenster auf. Tagsüber 2x gießen gegen Stauhitze.`});
+        else warns.push({cat:'hitze', text:`🏠 <b>HITZESTAU:</b> Früh morgens gut lüften, tagsüber schattieren. Tagsüber 2x gießen gegen Stauhitze.`});
+      }
+      if(isBalcony && max>=25 && rain<1){
+        warns.push({cat:'giessen', text:`🏢 <b>BALKON trocknet schneller aus:</b> Töpfe auf Balkon 2x prüfen, Untersetzer leeren, Wind trocknet extra aus.`});
+      }
+      warns = warns.concat(pestWarnings(min,max,rain));
+      let water='💧 Normal gießen, Fingerprobe';
+      if(min<=0) water='⛔ Nicht gießen (Frost)';
+      else if(frostInDays===3) water='💧 JETZT gut gießen (Frost-Vorbereitung)';
+      else if(frostInDays===1) water='⛔ Nicht gießen (Frost morgen)';
+      else if(max>=30) water='💧💧 2x gießen';
+      else if(rain>5) water='🌧️ Regen reicht, prüfen';
+      let showDay = true;
+      if(currentFilter==='frost') showDay = warns.some(w=>w.cat==='frost');
+      if(currentFilter==='hitze') showDay = warns.some(w=>w.cat==='hitze');
+      if(currentFilter==='schaedling') showDay = warns.some(w=>w.cat==='schaedling');
+      if(currentFilter==='giessen') showDay = true;
+      if(!showDay) continue;
+      let filteredWarns = warns;
+      if(currentFilter!=='alle' && currentFilter!=='giessen'){
+        filteredWarns = warns.filter(w=>w.cat===currentFilter);
+      }
+      html+=`<div class="day"><b>${fmtDate(d.time[k])}</b> - ${wmoText(code)}<br>${pills}<div style="margin-top:6px"><b>${water}</b></div>${filteredWarns.map(w=>`<div class="warn">${w.text}</div>`).join('')}</div>`;
     }
+    if(html==='') html='<div class="muted" style="margin-top:10px">Kein Tag für diesen Filter in den nächsten 10 Tagen.</div>';
+    document.getElementById(`spot-${i}`).innerHTML=spotHeader(s,i)+`<div class="muted">${s.lat.toFixed(3)}, ${s.lon.toFixed(3)} • 10 Tage</div>${html}`;
+  }catch(e){
+    const box=document.getElementById(`spot-${i}`); if(box) box.innerHTML+=`<div class="warn">Wetter konnte nicht geladen werden.</div>`;
   }
 }
 render();
