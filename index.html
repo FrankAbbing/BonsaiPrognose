@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bonsai Prognose - Frank Abbing</title>
+<meta name="theme-color" content="#14532d">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-512.png">
+<link rel="apple-touch-icon" href="icon-512.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bonsai Prognose - Frank Abbing">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#0f2417;color:#e8f5e9;padding:16px;padding-bottom:40px}
+  h1{font-size:24px;margin:4px 0 2px}
+  .sub{opacity:.8;font-size:14px;margin-bottom:16px}
+  .card{background:#1a3a28;border-radius:16px;padding:14px;margin-bottom:12px;border:1px solid #2d5a3d}
+  input,select,button{font-size:16px;border-radius:10px;border:none;padding:10px}
+  input,select{background:#0f2417;color:white;border:1px solid #2d5a3d;width:100%;margin-bottom:8px}
+  button{background:#22c55e;color:#06210f;font-weight:700;cursor:pointer;width:100%}
+  button.small{width:auto;padding:6px 12px;font-size:14px;background:#374151;color:white}
+  button.danger{background:#ef4444;color:white}
+  .row{display:flex;gap:8px}
+  .row>*{flex:1}
+  .day{background:#0f2417;border-radius:12px;padding:10px;margin-top:10px;border:1px solid #2d5a3d}
+  .day b{font-size:16px}
+  .pill{display:inline-block;padding:3px 8px;border-radius:20px;font-size:12px;font-weight:700;margin:3px 3px 0 0}
+  .blue{background:#2563eb;color:white}.red{background:#ef4444;color:white}
+  .orange{background:#f97316;color:white}.yellow{background:#eab308;color:black}
+  .green{background:#22c55e;color:#06210f}.purple{background:#a855f7;color:white}
+  .warn{background:#fef3c7;color:#451a03;border-radius:10px;padding:10px;margin-top:10px;font-size:14px}
+  .warn b{color:#b45309}
+  .muted{opacity:.75;font-size:13px}
+  .loc-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .loc-head h2{margin:0;font-size:19px}
+  .paypal-btn{display:block;text-align:center;background:#0070BA;color:white !important;text-decoration:none;font-weight:800;font-size:17px;padding:13px;border-radius:12px;margin-top:10px}
+  .paypal-btn span{font-style:italic}
+  .footer{text-align:center;opacity:.6;font-size:12px;margin-top:20px;line-height:1.6}
+  .version{display:inline-block;background:#2d5a3d;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700;margin-top:6px}
+</style>
+</head>
+<body>
+
+<h1>🌳 Bonsai Prognose</h1>
+<div class="sub">von Frank Abbing • 14 Tage • Frost • Hitze • Schädlinge • Hitzestau</div>
+
+<div class="card">
+  <b>Neuer Standort</b>
+  <input id="name" placeholder="Name z.B. Balkon / Garten">
+  <input id="city" placeholder="Ort z.B. Ahaus">
+  <div class="row">
+    <button onclick="addByCity()">Ort suchen + hinzufügen</button>
+  </div>
+  <div class="muted" style="margin-top:8px">Oder Koordinaten (für genaue Bonsai-Plätze):</div>
+  <div class="row">
+    <input id="lat" placeholder="Breite z.B. 52.08" inputmode="decimal">
+    <input id="lon" placeholder="Länge z.B. 7.01" inputmode="decimal">
+  </div>
+  <button onclick="addByCoords()">Mit Koordinaten hinzufügen</button>
+</div>
+
+<div id="list"></div>
+
+<div class="card" style="text-align:center">
+  <b>☕ Gefällt dir die App?</b><br>
+  <span class="muted">Unterstütze die Weiterentwicklung mit einem kleinen Beitrag.</span>
+  <a class="paypal-btn" href="https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=frabbing@gmx.de&currency_code=EUR&item_name=Unterstutzung Bonsai Prognose" target="_blank" rel="noopener">💙 <span>PayPal</span> - Unterstützen</a>
+  <div class="muted" style="margin-top:6px">PayPal: frabbing@gmx.de</div>
+</div>
+
+<div class="footer">
+  Bonsai Prognose - Frank Abbing<br>
+  <span class="version">Version 0.1</span><br>
+  Wetterdaten: Open-Meteo
+</div>
+
+<script>
+let spots = JSON.parse(localStorage.getItem('bonsai_spots')||'[]');
+if(spots.length===0){ spots=[{name:'Ahaus', lat:52.081, lon:7.007}]; save(); }
+function save(){ localStorage.setItem('bonsai_spots', JSON.stringify(spots)); }
+async function addByCity(){
+  const name=document.getElementById('name').value.trim();
+  const city=document.getElementById('city').value.trim();
+  if(!city) return alert('Bitte Ort eingeben');
+  try{
+    const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(city)+'&count=1&language=de&format=json');
+    const j=await r.json();
+    if(!j.results||!j.results.length) return alert('Ort nicht gefunden');
+    const g=j.results[0];
+    spots.push({name:name||g.name, lat:g.latitude, lon:g.longitude});
+    save(); render();
+    document.getElementById('name').value=''; document.getElementById('city').value='';
+  }catch(e){ alert('Suche fehlgeschlagen - Internet prüfen'); }
+}
+function addByCoords(){
+  const name=document.getElementById('name').value.trim()||'Mein Platz';
+  const lat=parseFloat(document.getElementById('lat').value.replace(',','.'));
+  const lon=parseFloat(document.getElementById('lon').value.replace(',','.'));
+  if(isNaN(lat)||isNaN(lon)) return alert('Bitte gültige Koordinaten eingeben');
+  spots.push({name,lat,lon}); save(); render();
+}
+function removeSpot(i){ if(confirm('Standort löschen?')){ spots.splice(i,1); save(); render(); } }
+function fmtDate(iso){
+  const d=new Date(iso+'T12:00:00');
+  return d.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'});
+}
+function wmoText(code){
+  if(code===0) return '☀️ Klar';
+  if(code<=2) return '🌤️ Wechselhaft';
+  if(code===3) return '☁️ Bedeckt';
+  if(code<=48) return '🌫️ Nebel';
+  if(code<=57) return '🌦️ Niesel';
+  if(code<=67) return '🌧️ Regen';
+  if(code<=77) return '🌨️ Schnee';
+  if(code<=82) return '🌧️ Starkregen';
+  if(code<=86) return '🌨️ Schnee';
+  if(code<=99) return '⛈️ Gewitter';
+  return '🌡️ Wetter';
+}
+function pestWarnings(min,max,rain){
+  let out=[];
+  if(max>=20 && max<=28 && rain>1) out.push('🍄 <b>Mehltau-Risiko:</b> Blätter kontrollieren, befallene Blätter entfernen, nicht von oben gießen.');
+  if(max>=28 && rain<1) out.push('🕷️ <b>Spinnmilben-Risiko:</b> Bei Hitze + Trockenheit. Blätter abduschen, Unterseite prüfen.');
+  if(max>=15 && max<=25 && rain<5) out.push('🐛 <b>Blattläuse-Risiko:</b> Triebspitzen prüfen. Bei Befall abspülen.');
+  if(max>=22) out.push('⚪ <b>Schild-/Wollläuse:</b> Stämme + Blattachseln prüfen, klebrige Stellen beachten.');
+  if(min>=8 && min<=18 && rain>0.5) out.push('🐛 <b>Raupen / Dickmaulrüssler:</b> Fraßspuren an Blatträndern? Abends kontrollieren.');
+  return out;
+}
+async function render(){
+  const el=document.getElementById('list');
+  if(spots.length===0){ el.innerHTML='<div class="card">Noch kein Standort. Oben einen hinzufügen.</div>'; return; }
+  el.innerHTML=spots.map((s,i)=>`<div class="card" id="spot-${i}"><div class="loc-head"><h2>📍 ${s.name}</h2><button class="small danger" onclick="removeSpot(${i})">Löschen</button></div><div class="muted">Lade Wetter...</div></div>`).join('');
+  for(let i=0;i<spots.length;i++){
+    const s=spots[i];
+    try{
+      const url=`https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,relative_humidity_2m_mean,weather_code&timezone=auto&forecast_days=14`;
+      const r=await fetch(url); const j=await r.json(); const d=j.daily;
+      let html='';
+      for(let k=0;k<d.time.length;k++){
+        const max=d.temperature_2m_max[k], min=d.temperature_2m_min[k];
+        const rain=d.precipitation_sum[k]; const code=d.weather_code[k];
+        let pills=`<span class="pill blue">🌡️ ${min.toFixed(1)}° / ${max.toFixed(1)}°</span><span class="pill green">💧 ${rain.toFixed(1)} mm</span>`;
+        let warns=[];
+        let frostInDays=-1;
+        for(let f=k; f<Math.min(d.time.length, k+4); f++){ if(d.temperature_2m_min[f]<=0){ frostInDays=f-k; break; } }
+        if(min<=0){
+          pills+=`<span class="pill red">❄️ FROST</span>`;
+          warns.push(`❄️ <b>FROST HEUTE:</b> Heute NICHT mehr gießen! Bonsai geschützt stellen, Wurzelschutz prüfen.`);
+        } else if(frostInDays===3){
+          pills+=`<span class="pill orange">❄️ Frost in 3 Tagen</span>`;
+          warns.push(`💧 <b>JETZT gießen:</b> In 3 Tagen kommt Frost (${d.temperature_2m_min[k+3].toFixed(1)}°). Heute gut durchdringend gießen, damit die Erde noch abtrocknen kann.`);
+        } else if(frostInDays===2){
+          pills+=`<span class="pill yellow">❄️ Frost in 2 Tagen</span>`;
+          warns.push(`⚠️ <b>Frost in 2 Tagen:</b> Nur noch leicht gießen wenn sehr trocken. Nicht mehr durchnässen.`);
+        } else if(frostInDays===1){
+          pills+=`<span class="pill yellow">❄️ Frost morgen</span>`;
+          warns.push(`⛔ <b>Frost morgen:</b> Heute NICHT mehr gießen. Nasse Erde + Frost = Wurzelschaden.`);
+        }
+        if(max>=30){
+          pills+=`<span class="pill red">🔥 HITZE ${max.toFixed(0)}°</span>`;
+          warns.push(`🔥 <b>HITZE:</b> 2x gießen - morgens + mittags/abends. Bei >30° ist auch mittags gießen OK.`);
+        } else if(max>=27){
+          pills+=`<span class="pill orange">🌡️ Warm</span>`;
+          warns.push(`🌡️ <b>Warm:</b> 1-2x prüfen, Erde darf nicht komplett austrocknen.`);
+        }
+        if(max>=28 && rain<2){
+          warns.push(`🏠 <b>HITZESTAU:</b> Früh morgens gut lüften, tagsüber schattieren. Tagsüber 2x gießen gegen Stauhitze.`);
+        }
+        warns = warns.concat(pestWarnings(min,max,rain));
+        let water='💧 Normal gießen, Fingerprobe';
+        if(min<=0) water='⛔ Nicht gießen (Frost)';
+        else if(frostInDays===3) water='💧 JETZT gut gießen (Frost-Vorbereitung)';
+        else if(frostInDays===1) water='⛔ Nicht gießen (Frost morgen)';
+        else if(max>=30) water='💧💧 2x gießen';
+        else if(rain>5) water='🌧️ Regen reicht, prüfen';
+        html+=`<div class="day"><b>${fmtDate(d.time[k])}</b> - ${wmoText(code)}<br>${pills}<div style="margin-top:6px"><b>${water}</b></div>${warns.map(w=>`<div class="warn">${w}</div>`).join('')}</div>`;
+      }
+      document.getElementById(`spot-${i}`).innerHTML=`<div class="loc-head"><h2>📍 ${s.name}</h2><button class="small danger" onclick="removeSpot(${i})">Löschen</button></div><div class="muted">${s.lat.toFixed(3)}, ${s.lon.toFixed(3)} • 14 Tage</div>${html}`;
+    }catch(e){
+      document.getElementById(`spot-${i}`).innerHTML+=`<div class="warn">Wetter konnte nicht geladen werden.</div>`;
+    }
+  }
+}
+render();
+</script>
+</body>
+</html>
