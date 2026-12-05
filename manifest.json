@@ -1,8 +1,6 @@
 {
   "name": "Bonsai Prognose - Frank Abbing",
   "short_name": "Bonsai Prognose",
-  "description": "Bonsai Prognose von Frank Abbing - Version 0.1",
-  "version": "0.1",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0f2417",
@@ -19,12 +17,6 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
     }
   ]
 }
