@@ -1,0 +1,23 @@
+{
+  "name": "Bonsai Forecast - Frank Abbing",
+  "short_name": "Bonsai Forecast",
+  "description": "Bonsai Forecast by Frank Abbing - Version 0.11 - Beta version",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f2417",
+  "theme_color": "#14532d",
+  "icons": [
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
